@@ -316,6 +316,49 @@
     });
   }
 
+  // ---- Shared-link view (web.html?game=<id>): one focused screen instead of the full list ----
+  function renderShared(list, G) {
+    var g = null, kind = 'solo';
+    G.solo.forEach(function (x) { if (x.id === SINGLE) { g = x; kind = 'solo'; } });
+    G.coop.forEach(function (x) { if (x.id === SINGLE) { g = x; kind = 'coop'; } });
+    var mkE = function (tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+    var box = mkE('div', 'hero');
+    if (!g) {
+      box.appendChild(mkE('div', 'eyebrow', 'Shared minigame'));
+      box.appendChild(mkE('h2', 'title', 'Not available'));
+      box.appendChild(mkE('p', 'hint', 'This link points to a minigame that does not exist or is not enabled.'));
+      list.appendChild(box); return;
+    }
+    box.appendChild(mkE('div', 'eyebrow', 'Shared minigame'));
+    box.appendChild(mkE('h2', 'title', g.title));
+    if (g.hint) box.appendChild(mkE('p', 'hint', g.hint));
+    if (kind === 'coop') box.appendChild(mkE('div', 'tag', '2+ players \u00b7 co-op'));
+    var mine = localOv(g), keys = Object.keys(mine);
+    if (keys.length) {
+      box.appendChild(mkE('div', 'chiptitle', 'Custom settings'));
+      var chips = mkE('div', 'chips');
+      keys.forEach(function (k) {
+        var v = mine[k], t = Array.isArray(v) ? v.join(', ') : (v && typeof v === 'object') ? JSON.stringify(v) : String(v);
+        var c = mkE('span', 'chip'); c.appendChild(mkE('i', '', k)); c.appendChild(document.createTextNode(' ' + t)); chips.appendChild(c);
+      });
+      box.appendChild(chips);
+    }
+    var play = mkE('button', 'play', kind === 'coop' ? 'Start' : 'Play'); play.type = 'button';
+    play.onclick = function () {
+      if (kind !== 'coop') return startSolo(g);
+      if (window.HackingCoop) window.HackingCoop.open(g, function () { startCoop(g); }); else startCoop(g);
+    };
+    box.appendChild(play);
+    var row = mkE('div', 'subrow');
+    var bs = mkE('button', 'ghost', 'Settings'); bs.type = 'button';
+    bs.onclick = function () { if (window.HackingAdminSettings) window.HackingAdminSettings.open(g, kind); };
+    var bc = mkE('button', 'ghost', 'Copy link'); bc.type = 'button';
+    bc.onclick = function () { shareGame(g); };
+    row.appendChild(bs); row.appendChild(bc); box.appendChild(row);
+    box.appendChild(mkE('p', 'keys', 'Esc to quit \u00b7 \u2212 / + resizes the game'));
+    list.appendChild(box);
+  }
+
   function render(filter) {
     var root = document.getElementById('web-menu');
     var G0 = window.WEB_GAMES || { solo: [], coop: [] };
@@ -329,6 +372,7 @@
     var joinSlot = root.querySelector('.joinslot'), coopHead = null;
     if (joinSlot && joinSlot.parentNode === list) list.parentNode.insertBefore(joinSlot, list);
     list.textContent = '';
+    if (SINGLE) { renderShared(list, G); return; }
     var any = false;
     [['Minigames', G.solo, 'solo'], ['Co-op minigames', G.coop, 'coop']].forEach(function (sec) {
       var items = sec[1].filter(match);
@@ -416,6 +460,7 @@
 
   document.addEventListener('DOMContentLoaded', function () {
     var root = document.getElementById('web-menu');
+    if (SINGLE) document.body.classList.add('shared');
     root.innerHTML = '<div class="wrap"><h1>' + (ADMIN ? 'HACKING \u00b7 ADMIN' : 'HACKING') + '</h1>' + (ADMIN ? '<p class="sub">Every minigame, including the ones hidden from users. Click any to play it, or use the sliders icon on a card to change that minigame\'s settings. <a href="web.html?edit=1" target="_blank" rel="noopener">Choose which games users see</a></p>' : '') + '<p class="sub">Pick a minigame to play. Esc aborts a game. Co-op games open every player\'s panel side by side so you can play both roles.</p>' +
       '<div class="joinslot"></div><div class="bar"><input type="search" id="web-search" placeholder="Search minigames..." autocomplete="off">' + (ADMIN ? '<select id="web-admin-filter"><option value="all">All games</option><option value="vis">Visible to users</option><option value="hid">Hidden from users</option></select>' : '') + '<label class="size">Minigame size <input type="range" id="web-size-solo" min="0.3" max="1.2" step="0.05"> <span id="web-size-label-solo"></span></label><label class="size">Co-op size <input type="range" id="web-size-coop" min="0.3" max="1.2" step="0.05"> <span id="web-size-label-coop"></span></label></div><div class="lists"></div></div>';
     var af = document.getElementById('web-admin-filter'); if (af) af.addEventListener('change', function () { render(curFilter()); });
